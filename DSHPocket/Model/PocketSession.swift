@@ -66,6 +66,16 @@ struct PocketSession: Identifiable, Hashable {
     var isSubagent: Bool { origin == "subagent" || parentSessionId != nil }
     var isHiddenFromList: Bool { archived || blank || (title?.isEmpty ?? true) }
 
+    var asSubagentSessionInfo: DSHSubagentSessionInfo {
+        DSHSubagentSessionInfo(
+            sessionId: sessionId,
+            parentSessionId: parentSessionId,
+            title: title ?? "",
+            running: running,
+            updatedAt: updatedAt
+        )
+    }
+
     var displayTitle: String {
         if let title, !title.isEmpty { return title }
         if blank { return "新会话" }

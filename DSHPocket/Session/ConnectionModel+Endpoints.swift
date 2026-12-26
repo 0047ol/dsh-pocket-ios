@@ -24,7 +24,17 @@ extension ConnectionModel {
         ]
         guard let body = try? JSONSerialization.data(withJSONObject: envelope) else { return }
         request.httpBody = body
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
+        let fetched: (Data, URLResponse)?
+        if DSHRelayURL.isRelayAddress(connection.serverAddress) {
+            if let relaySession = RelayConnectionManager.shared.session(for: connection.serverAddress) {
+                fetched = try? await DSHRelayHTTPTransport(session: relaySession).data(for: request)
+            } else {
+                fetched = nil
+            }
+        } else {
+            fetched = try? await URLSession.shared.data(for: request)
+        }
+        guard let (data, _) = fetched,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let result = object["result"] as? [String: Any],
               let value = result["value"] as? [String: Any],

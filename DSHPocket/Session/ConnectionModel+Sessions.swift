@@ -223,6 +223,11 @@ extension ConnectionModel {
     /// 拉列表并把归档/置顶写回 store（只读访问与解析在 SessionAPI）。
     func fetchSessions() async throws -> [PocketSession] {
         let listing = try await sessionAPI.fetchListing()
+        sessionStore.allSubagentSessions = listing.subagentSessions
+        sessionStore.subagentSessionsByParent = Dictionary(
+            grouping: listing.subagentSessions.filter { ($0.parentSessionId?.isEmpty == false) },
+            by: { $0.parentSessionId ?? "" }
+        )
         if let archived = listing.archived {
             sessionStore.archivedSessionIds = archived
         }

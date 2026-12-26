@@ -12,6 +12,10 @@ import Observation
 @Observable
 final class SessionStore {
     var sessions: [PocketSession] = []
+    /// 全部子智能体子会话（主列表隐藏，供子智能体 Tab 与对话内活动卡索引）。
+    var allSubagentSessions: [PocketSession] = []
+    /// 按父会话 ID 索引的子智能体子会话列表。
+    var subagentSessionsByParent: [String: [PocketSession]] = [:]
     var archivedSessionIds: Set<String> = []
     /// 置顶会话（服务端返回顺序：最近置顶在前）。
     var pinnedSessionIds: [String] = []

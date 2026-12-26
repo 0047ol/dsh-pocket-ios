@@ -302,8 +302,8 @@ public actor SessionSyncCoordinator {
             switch record {
             case .message(let message): mergeMessage(message)
             case .step(let step):
-                // 精简模式不保留过程步骤；问答调用与回合边界（turn/start, turn/end）必须保留。
-                guard config.historyIncludesSteps || step.isQuestionCall || step.isTurnBoundary else { continue }
+                // 精简模式不保留过程步骤；问答调用、子智能体调用及回合边界必须保留。
+                guard config.historyIncludesSteps || step.isQuestionCall || step.isSubagentCall || step.isTurnBoundary || step.isResultForKeptCall(in: steps) else { continue }
                 if mergeStep(step) {
                     addedSteps.append(step)
                 }

@@ -23,6 +23,7 @@ import {
 import { listPeerSessions, sayToPeer } from './peer-client.js'
 import { registerRemoteTools } from './remote-tools.js'
 import { MemoryStore, MEMORY_FACT_PATH, MEMORY_JOURNEY_PATH, installMemoryPrompt, registerMemoryTool, MemoryError } from './memory.js'
+import { SubagentsStore, handleSubagentsRequest, installSubagentsPrompt, registerSubagentTool } from './subagents.js'
 import { generateMemoryCandidates, relevantExisting } from './memory-generate.js'
 import { AutoTaskStore } from './auto-tasks.js'
 import { AutoMemoryScheduler } from './auto-memory.js'
@@ -1139,6 +1140,56 @@ async function saveRelayConfig(next) {
   await writeFile(relayConfigFile(), JSON.stringify(next, null, 2), { mode: 0o600 })
 }
 
+let activeHostContext = null
+
+async function resolveFreshRelayAuthCookie(localBaseUrl) {
+  if (!activeHostContext || !localBaseUrl) return null
+  const authUrl = resolveAuthenticatedUrl({
+    ctx: activeHostContext.ctx,
+    webServer: activeHostContext.webServer,
+    connection: activeHostContext.getAuthConnection(),
+    baseUrl: `${localBaseUrl}/`,
+  })
+  if (!authUrl) return null
+
+  let current = authUrl
+  for (let hop = 0; hop < 3; hop += 1) {
+    let parsed
+    try {
+      parsed = new URL(current)
+    } catch {
+      return null
+    }
+    if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') return null
+
+    const res = await new Promise((resolve) => {
+      const req = httpRequest(parsed, { method: 'GET', timeout: 5000 }, (incoming) => {
+        incoming.resume()
+        resolve({ status: incoming.statusCode ?? 0, headers: incoming.headers })
+      })
+      req.on('timeout', () => { req.destroy(); resolve(null) })
+      req.on('error', () => resolve(null))
+      req.end()
+    })
+    if (!res) return null
+
+    const rawSetCookies = res.headers['set-cookie']
+    const cookieList = Array.isArray(rawSetCookies) ? rawSetCookies : (rawSetCookies ? [rawSetCookies] : [])
+    for (const line of cookieList) {
+      const match = String(line).match(/^(dsh-auth[^=]*=[^;]+)/i)
+      if (match) return match[1]
+    }
+
+    const location = res.headers.location
+    if (res.status >= 300 && res.status < 400 && location) {
+      current = new URL(String(location), parsed).toString()
+      continue
+    }
+    break
+  }
+  return null
+}
+
 async function ensureRelayClient(port) {
   const cfg = await readOrCreateRelayConfig()
   const localBaseUrl = `http://127.0.0.1:${port}`
@@ -1157,6 +1208,7 @@ async function ensureRelayClient(port) {
     token: cfg.token,
     key: cfg.key,
     localBaseUrl,
+    resolveFreshAuthCookie: () => resolveFreshRelayAuthCookie(localBaseUrl),
     log: (msg) => void logLine(msg),
   })
   relayClient.start()
@@ -2173,6 +2225,7 @@ export function apply(ctx) {
       authConnection = scope.connection
     })
   } catch { /* 旧版宿主无 connection.authentication 时沿用 connection */ }
+  activeHostContext = { ctx, webServer, getAuthConnection: () => authConnection }
 
   // 工具不依赖 webServer：即使面板 RPC 没挂上（或宿主没提供 webServer），
   // 跨机器发消息也该能用。所以放在下面的 return 之前。
@@ -2200,6 +2253,15 @@ export function apply(ctx) {
   // 初始化异步：读文件 + 注册 section + 注册 memory 工具；HTTP 端点在下面等这个 promise。
   const memoryStore = new MemoryStore(MEMORY_FACT_PATH)
   const autoTaskStore = new AutoTaskStore()
+  const subagentsStore = new SubagentsStore()
+  subagentsStore.warmup()
+    .then(() => subagentsStore.syncFromRegistry({ force: false }))
+    .catch(() => {})
+  installSubagentsPrompt(ctx, subagentsStore)
+  void registerSubagentTool(ctx, subagentsStore, { log: logLine }).catch((error) => {
+    ctx?.logger?.warn?.(`dsh-pocket-ios: 注册 manage_subagent 工具失败: ${error?.message ?? error}`)
+    void logLine(`注册 manage_subagent 工具抛出异常: ${error?.message ?? error}`)
+  })
   const memoryState = { injected: false }
   const memoryReady = (async () => {
     await memoryStore.load()
@@ -2475,6 +2537,23 @@ export function apply(ctx) {
         // 记忆：GET / POST / PATCH / DELETE。走 cookie 认证（不在免认证名单里）。
         if (urlObject.pathname === `${CHANNEL}/memory` || urlObject.pathname.startsWith(`${CHANNEL}/memory/`)) {
           await handleMemory(req, res, urlObject)
+          return
+        }
+
+        // 子智能体注册表（~/.dsh/dsh-pocket-ios/subagents/*.md）：允许设备令牌或有效 DSH 会话 cookie 任一通过。
+        if (urlObject.pathname.startsWith(`${CHANNEL}/subagents.`)) {
+          const devices = await readDevices()
+          const deviceToken = deviceTokenFrom(req, urlObject)
+          const hasValidDevice = Boolean(deviceToken && devices[deviceToken])
+          const cookieRejection = checkConnectionAuthRejection(authConnection, req)
+          if (!hasValidDevice && cookieRejection !== undefined) {
+            send(res, 401, { ok: false, error: 'unauthorized' })
+            return
+          }
+          await handleSubagentsRequest({
+            req, res, pathname: urlObject.pathname, channel: CHANNEL,
+            readBody, bodyMax: BODY_MAX, send, store: subagentsStore,
+          })
           return
         }
 

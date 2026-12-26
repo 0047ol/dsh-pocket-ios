@@ -51,7 +51,18 @@ enum PluginMobileAPI {
         return PluginMobileChannelPolicy.shouldFallBack(statusCode: code)
     }
 
-    /// 换一次性令牌。需要已登录的 cookie，所以走 `URLSession.shared`。
+    /// 统一 HTTP 执行入口：Pocket 中继（`dsh-relay://`）走端到端加密隧道，直连走 `URLSession.shared`。
+    private static func perform(_ request: URLRequest, baseURL: URL) async throws -> (Data, URLResponse) {
+        if DSHRelayURL.isRelayAddress(baseURL.absoluteString) {
+            guard let relaySession = RelayConnectionManager.shared.session(for: baseURL.absoluteString) else {
+                throw APIError.notAuthenticated
+            }
+            return try await DSHRelayHTTPTransport(session: relaySession).data(for: request)
+        }
+        return try await URLSession.shared.data(for: request)
+    }
+
+    /// 换一次性令牌。直连需要已登录 cookie（`URLSession.shared`），中继走 `DSHRelayHTTPTransport`（自带隧道 cookie）。
     static func fetchToken(baseURL: URL, channel: String) async throws -> String {
         var request = URLRequest(url: baseURL.appending(path: "\(channel)/token"))
         request.httpMethod = "POST"
@@ -59,7 +70,7 @@ enum PluginMobileAPI {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("{}".utf8)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await perform(request, baseURL: baseURL)
         guard let http = response as? HTTPURLResponse else { throw APIError.badResponse(-1) }
         if http.statusCode == 401 || http.statusCode == 403 { throw APIError.notAuthenticated }
         guard (200..<300).contains(http.statusCode) else { throw APIError.badResponse(http.statusCode) }
@@ -88,7 +99,7 @@ enum PluginMobileAPI {
         request.httpMethod = "GET"
         request.timeoutInterval = 10
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await perform(request, baseURL: baseURL)
         guard let http = response as? HTTPURLResponse else { throw APIError.badResponse(-1) }
         if http.statusCode == 401 || http.statusCode == 403 { throw APIError.notAuthenticated }
         guard (200..<300).contains(http.statusCode) else { throw APIError.badResponse(http.statusCode) }
@@ -160,7 +171,7 @@ enum PluginMobileAPI {
             withJSONObject: ["name": module, "enabled": enabled]
         )
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await perform(request, baseURL: baseURL)
         guard let http = response as? HTTPURLResponse else { throw APIError.badResponse(-1) }
         if http.statusCode == 401 || http.statusCode == 403 { throw APIError.notAuthenticated }
         guard (200..<300).contains(http.statusCode) else {
@@ -203,7 +214,7 @@ enum PluginMobileAPI {
         request.httpMethod = "GET"
         request.timeoutInterval = 10
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await perform(request, baseURL: baseURL)
         guard let http = response as? HTTPURLResponse else { throw APIError.badResponse(-1) }
         if http.statusCode == 401 || http.statusCode == 403 { throw APIError.notAuthenticated }
         guard (200..<300).contains(http.statusCode) else { throw APIError.badResponse(http.statusCode) }

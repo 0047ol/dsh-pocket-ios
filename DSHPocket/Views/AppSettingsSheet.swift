@@ -64,6 +64,9 @@ struct AppSettingsSheet: View {
     /// 记忆 tab 是否显示：纯本地展示开关，和 host 的「是否开启」独立。
     @AppStorage("dsh-pocket.show-memory-tab") var showMemoryTab = false
     @State var memoryToggleError: String?
+    /// 内置子智能体自动脱敏贡献开关（由宿主 `subagents.settings` 决定是否支持与当前值）。
+    @State var subagentAutoContributeSupported = false
+    @State var subagentAutoContributeEnabled = false
 
     struct ReorderContext: Identifiable {
         let id = UUID()
@@ -124,6 +127,9 @@ struct AppSettingsSheet: View {
             .contentMargins(.bottom, PocketTabChromeMetrics.listBottomPadding, for: .scrollContent)
             .clipped()
             .accessibilityIdentifier("settings-root-list")
+            .task(id: "\(model.connection.serverAddress):\(model.connection.isConnected)") {
+                await loadSubagentAutoContributeSetting()
+            }
 
             // Tab 模式下让 List 严格终止在底栏上方，并在分割线与悬浮玻璃 TabBar 之间留出 12pt 呼吸缓冲，
             // 彻底消除擦边局促与内容渗入。

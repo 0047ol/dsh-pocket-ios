@@ -89,6 +89,10 @@
 		D00A120E8C0E4493847D541C /* SettingsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05BE1B8E791140E18FB88D41 /* SettingsTabView.swift */; };
 		A1B2C3D4E5F60718293A4D02 /* MemoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4D01 /* MemoryModel.swift */; };
 		A1B2C3D4E5F60718293A4D04 /* MemoryTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4D03 /* MemoryTabView.swift */; };
+		A1B2C3D4E5F60718293A4F11 /* SubagentsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4F10 /* SubagentsTabView.swift */; };
+		A1B2C3D4E5F60718293A4F13 /* SubagentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4F12 /* SubagentDetailView.swift */; };
+		A1B2C3D4E5F60718293A4F21 /* SubagentContributeSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4F20 /* SubagentContributeSection.swift */; };
+		A1B2C3D4E5F60718293A4F15 /* SubagentCreateSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4F14 /* SubagentCreateSheet.swift */; };
 		A1B2C3D4E5F60718293A4D06 /* AppSettingsSheet+Memory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4D05 /* AppSettingsSheet+Memory.swift */; };
 		A1B2C3D4E5F60718293A4D08 /* MemoryExplainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4D07 /* MemoryExplainerView.swift */; };
 		A1B2C3D4E5F60718293A4D0A /* MemoryScopePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4D09 /* MemoryScopePicker.swift */; };
@@ -171,6 +175,8 @@
 		71AE157ACDBA5E36D9D80C78 /* PocketCodeScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BEC0EA5DD2D218509214308 /* PocketCodeScanner.swift */; };
 		4D58686D6734B4562A2F2236 /* PreviewImageItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EF44671062A6DA22D407343 /* PreviewImageItem.swift */; };
 		7B8D390D0DFED0FADBFB33B1 /* ProcessRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF47685BBAD2952BF719F61F /* ProcessRow.swift */; };
+		A1B2C3D4E5F6012345678901 /* SubagentActivityCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6012345678902 /* SubagentActivityCard.swift */; };
+		A1B2C3D4E5F6012345678903 /* SubagentRunSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6012345678904 /* SubagentRunSheet.swift */; };
 		350E2966C557D961DE960C32 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F097ED23836F14F194C02B /* QRScannerView.swift */; };
 		E94F8B4C96AF5EE6036B3C69 /* RemoteMarkdownImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B709F7469C0074E9DA1B6D39 /* RemoteMarkdownImage.swift */; };
 		162D836C7C50E6AD190F4643 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7657EE23CC8EEB739B6ECF6F /* RootView.swift */; };
@@ -271,6 +277,10 @@
 		05BE1B8E791140E18FB88D41 /* SettingsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../Views/Tabs/SettingsTabView.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4D01 /* MemoryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4D03 /* MemoryTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs/MemoryTabView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4F10 /* SubagentsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs/SubagentsTabView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4F12 /* SubagentDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs/SubagentDetailView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4F20 /* SubagentContributeSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs/SubagentContributeSection.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4F14 /* SubagentCreateSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tabs/SubagentCreateSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4D05 /* AppSettingsSheet+Memory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppSettingsSheet+Memory.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4D07 /* MemoryExplainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryExplainerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4D09 /* MemoryScopePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryScopePicker.swift; sourceTree = "<group>"; };
@@ -355,6 +365,8 @@
 		8BEC0EA5DD2D218509214308 /* PocketCodeScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketCodeScanner.swift; sourceTree = "<group>"; };
 		7EF44671062A6DA22D407343 /* PreviewImageItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewImageItem.swift; sourceTree = "<group>"; };
 		DF47685BBAD2952BF719F61F /* ProcessRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessRow.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6012345678902 /* SubagentActivityCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubagentActivityCard.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6012345678904 /* SubagentRunSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubagentRunSheet.swift; sourceTree = "<group>"; };
 		30F097ED23836F14F194C02B /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		B709F7469C0074E9DA1B6D39 /* RemoteMarkdownImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteMarkdownImage.swift; sourceTree = "<group>"; };
 		7657EE23CC8EEB739B6ECF6F /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -575,6 +587,10 @@
 				8C12645E8F6549B0920B23A0 /* DisconnectedBanner.swift */,
 				05BE1B8E791140E18FB88D41 /* SettingsTabView.swift */,
 				A1B2C3D4E5F60718293A4D03 /* MemoryTabView.swift */,
+				A1B2C3D4E5F60718293A4F10 /* SubagentsTabView.swift */,
+				A1B2C3D4E5F60718293A4F12 /* SubagentDetailView.swift */,
+				A1B2C3D4E5F60718293A4F20 /* SubagentContributeSection.swift */,
+				A1B2C3D4E5F60718293A4F14 /* SubagentCreateSheet.swift */,
 				A1B2C3D4E5F60718293A4D05 /* AppSettingsSheet+Memory.swift */,
 				A1B2C3D4E5F60718293A4D07 /* MemoryExplainerView.swift */,
 				A1B2C3D4E5F60718293A4D09 /* MemoryScopePicker.swift */,
@@ -619,6 +635,8 @@
 				8BEC0EA5DD2D218509214308 /* PocketCodeScanner.swift */,
 				7EF44671062A6DA22D407343 /* PreviewImageItem.swift */,
 				DF47685BBAD2952BF719F61F /* ProcessRow.swift */,
+				A1B2C3D4E5F6012345678902 /* SubagentActivityCard.swift */,
+				A1B2C3D4E5F6012345678904 /* SubagentRunSheet.swift */,
 				30F097ED23836F14F194C02B /* QRScannerView.swift */,
 				B709F7469C0074E9DA1B6D39 /* RemoteMarkdownImage.swift */,
 				D1CFA1280000000000000001 /* InlineImageGalleryStrip.swift */,
@@ -884,6 +902,10 @@
 				D00A120E8C0E4493847D541C /* SettingsTabView.swift in Sources */,
 				A1B2C3D4E5F60718293A4D02 /* MemoryModel.swift in Sources */,
 				A1B2C3D4E5F60718293A4D04 /* MemoryTabView.swift in Sources */,
+				A1B2C3D4E5F60718293A4F11 /* SubagentsTabView.swift in Sources */,
+				A1B2C3D4E5F60718293A4F13 /* SubagentDetailView.swift in Sources */,
+				A1B2C3D4E5F60718293A4F21 /* SubagentContributeSection.swift in Sources */,
+				A1B2C3D4E5F60718293A4F15 /* SubagentCreateSheet.swift in Sources */,
 				A1B2C3D4E5F60718293A4D06 /* AppSettingsSheet+Memory.swift in Sources */,
 				A1B2C3D4E5F60718293A4D08 /* MemoryExplainerView.swift in Sources */,
 				A1B2C3D4E5F60718293A4D0A /* MemoryScopePicker.swift in Sources */,
@@ -947,6 +969,8 @@
 				71AE157ACDBA5E36D9D80C78 /* PocketCodeScanner.swift in Sources */,
 				4D58686D6734B4562A2F2236 /* PreviewImageItem.swift in Sources */,
 				7B8D390D0DFED0FADBFB33B1 /* ProcessRow.swift in Sources */,
+				A1B2C3D4E5F6012345678901 /* SubagentActivityCard.swift in Sources */,
+				A1B2C3D4E5F6012345678903 /* SubagentRunSheet.swift in Sources */,
 				350E2966C557D961DE960C32 /* QRScannerView.swift in Sources */,
 				E94F8B4C96AF5EE6036B3C69 /* RemoteMarkdownImage.swift in Sources */,
 				162D836C7C50E6AD190F4643 /* RootView.swift in Sources */,

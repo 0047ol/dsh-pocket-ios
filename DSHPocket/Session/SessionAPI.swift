@@ -22,6 +22,7 @@ final class SessionAPI {
     /// 列表结果：可见会话 + 需要写回的归档/置顶标记（为 nil 时表示本次未取到权威标记，调用方保留已有值）。
     struct Listing {
         let sessions: [PocketSession]
+        let subagentSessions: [PocketSession]
         let archived: Set<String>?
         let pinned: [String]?
     }
@@ -37,6 +38,7 @@ final class SessionAPI {
         let sessions = items.compactMap(PocketSession.init(json:)).sorted {
             SessionGrouping.normalizedTimestampMs($0.updatedAt) > SessionGrouping.normalizedTimestampMs($1.updatedAt)
         }
+        let subagentSessions = sessions.filter(\.isSubagent)
         let inlineArchived = (value["archivedSessionIds"] as? [String]).map(Set.init)
         let inlinePinned = value["pinnedSessionIds"] as? [String]
         let excludedByServer = value["archivedSessionsExcluded"] as? Bool == true
@@ -45,6 +47,7 @@ final class SessionAPI {
             let archived = inlineArchived ?? []
             return Listing(
                 sessions: sessions.filter { !archived.contains($0.sessionId) && visible($0) },
+                subagentSessions: subagentSessions,
                 archived: archived,
                 pinned: inlinePinned
             )
@@ -56,6 +59,7 @@ final class SessionAPI {
                 let archived = flags.archived.union(inlineArchived ?? [])
                 return Listing(
                     sessions: sessions.filter { !archived.contains($0.sessionId) && visible($0) },
+                    subagentSessions: subagentSessions,
                     archived: archived,
                     pinned: flags.pinned
                 )
@@ -63,6 +67,7 @@ final class SessionAPI {
             let archived = inlineArchived ?? []
             return Listing(
                 sessions: sessions.filter { !archived.contains($0.sessionId) && visible($0) },
+                subagentSessions: subagentSessions,
                 archived: inlineArchived,
                 pinned: nil
             )
@@ -70,6 +75,7 @@ final class SessionAPI {
         let flags = try await fetchWorkspaceFlags()
         let archived = flags.archived.union(inlineArchived ?? [])
         return Listing(sessions: sessions.filter { !archived.contains($0.sessionId) && visible($0) },
+                       subagentSessions: subagentSessions,
                        archived: archived,
                        pinned: flags.pinned)
     }

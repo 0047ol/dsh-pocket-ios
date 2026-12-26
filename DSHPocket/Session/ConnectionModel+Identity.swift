@@ -43,7 +43,17 @@ extension ConnectionModel {
         request.timeoutInterval = 8
 
         // 网络失败视为「未知」：不阻断连接，只记诊断（宁可少一次保护，不能误伤）。
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else {
+        let fetched: (Data, URLResponse)?
+        if DSHRelayURL.isRelayAddress(base.absoluteString) {
+            if let relaySession = RelayConnectionManager.shared.session(for: base.absoluteString) {
+                fetched = try? await DSHRelayHTTPTransport(session: relaySession).data(for: request)
+            } else {
+                fetched = nil
+            }
+        } else {
+            fetched = try? await URLSession.shared.data(for: request)
+        }
+        guard let (data, response) = fetched else {
             DiagFileLog.log("identity 核对跳过（网络不可用）")
             return
         }
@@ -444,7 +454,17 @@ extension ConnectionModel {
             if let authResponse {
                 hostStore.captureMachineName(from: authResponse, recordDiagnostic: { [weak self] in self?.recordDiagnostic($0) })
             }
-            sessionStore.sessions = try await fetchSessions()
+            do {
+                sessionStore.sessions = try await fetchSessions()
+            } catch {
+                // DSH 重启后 relaySession.cookieJar 可能仍留着旧 dsh-auth（hasAuthCookie 为 true 但服务端回 401）；
+                // 用长期设备凭证换新票后重试一次，避免误报「访问密码不对」。
+                guard ConnectionVault.loadDeviceToken(for: connection.serverAddress) != nil,
+                      await tryRefreshAuth(for: connection.serverAddress, timeout: 10) else {
+                    throw error
+                }
+                sessionStore.sessions = try await fetchSessions()
+            }
             connection.isConnected = true
             connection.errorMessage = nil
             connection.addressNeedsRescan = false

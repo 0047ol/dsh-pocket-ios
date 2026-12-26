@@ -96,7 +96,7 @@ struct SelectableMessageText: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = CopyQuoteOnlyTextView()
         view.isEditable = false
         view.isSelectable = true
         view.isScrollEnabled = false                 // 高度交给 SwiftUI

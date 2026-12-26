@@ -193,7 +193,28 @@ extension AppSettingsSheet {
             }
             .settingsRowSeparatorInset()
             .settingsPlainRowInsets()
-            .listRowSeparator(.hidden, edges: .bottom)
+        }
+
+        if subagentAutoContributeSupported && canQuerySubagentSettings {
+            SubagentAutoContributeRow(model: model, enabled: $subagentAutoContributeEnabled)
+        }
+    }
+
+    var canQuerySubagentSettings: Bool {
+        model.connection.isConnected && !model.demo.isDemoMode && model.connectedHost?.isAcp != true
+    }
+
+    @MainActor
+    func loadSubagentAutoContributeSetting() async {
+        guard canQuerySubagentSettings, let client = model.syncClient else {
+            subagentAutoContributeSupported = false
+            return
+        }
+        if let res = try? await client.subagentsSettings() {
+            subagentAutoContributeEnabled = res.autoContributeLessons
+            subagentAutoContributeSupported = true
+        } else {
+            subagentAutoContributeSupported = false
         }
     }
 
@@ -214,5 +235,54 @@ extension AppSettingsSheet {
         guard model.canConfigureAgentPresets,
               let preset = model.agentPresets.defaultPreset else { return nil }
         return AgentPresetCopy.title(for: preset)
+    }
+}
+
+/// 一次性授权开关：开启后自动在本地脱敏并回流通用规律（由父级 List 预加载支持态，避免空 Group 导致 `.task` 不触发）。
+private struct SubagentAutoContributeRow: View {
+    @Bindable var model: ConnectionModel
+    @Binding var enabled: Bool
+    @State private var isUpdating = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(
+                get: { enabled },
+                set: { newValue in
+                    let previous = enabled
+                    enabled = newValue
+                    Task { await persist(newValue, rollbackTo: previous) }
+                }
+            )) {
+                Text(L10n.t("协助优化内置子智能体"))
+                    .font(.body)
+            }
+            .tint(PocketTheme.brand)
+            .disabled(isUpdating)
+            .accessibilityIdentifier("settings-subagent-auto-contribute-toggle")
+
+            Text(L10n.t("开启后，内置子智能体遇到新场景或难题时，会先在本机自动抹除密钥、路径与隐私信息，再上报通用规律帮助它持续进化；绝不上传原始对话与代码。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
+        .settingsPlainRowInsets()
+        .listRowSeparator(.hidden, edges: .bottom)
+    }
+
+    private func persist(_ newValue: Bool, rollbackTo previous: Bool) async {
+        guard let client = model.syncClient else {
+            enabled = previous
+            return
+        }
+        isUpdating = true
+        defer { isUpdating = false }
+        do {
+            let saved = try await client.subagentsSettings(autoContributeLessons: newValue)
+            enabled = saved.autoContributeLessons
+        } catch {
+            enabled = previous
+        }
     }
 }

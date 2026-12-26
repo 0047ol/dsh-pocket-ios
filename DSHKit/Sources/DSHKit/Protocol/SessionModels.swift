@@ -129,6 +129,24 @@ public enum DSHStepEvent: Equatable, Sendable {
         return false
     }
 
+    /// 是否是子智能体委派调用（`subagent` / `subagent_fork`）。
+    /// 精简模式下也保留，以便在对话时间线直接渲染子智能体活动卡。
+    public var isSubagentCall: Bool {
+        if case .toolCall(_, _, _, let name, _, _) = self {
+            return DSHSubagentRunExtractor.isSubagentTool(name)
+        }
+        return false
+    }
+
+    /// 判断当前 `.toolResult` 是否对应已保留的调用（如精简模式下的子智能体结果）。
+    public func isResultForKeptCall(in kept: [DSHStepEvent]) -> Bool {
+        guard case .toolResult(_, _, let callId, _, _, _) = self else { return false }
+        return kept.contains {
+            if case .toolCall(_, _, let id, _, _, _) = $0 { return id == callId }
+            return false
+        }
+    }
+
     /// 是否是回合边界事件（`turn/start` 或 `turn/end`）。
     ///
     /// 精简模式下绝对不能过滤回合边界，否则重连或快照回放会丢掉 `turn/end`，

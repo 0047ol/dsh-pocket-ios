@@ -27,6 +27,7 @@ import {
   normalizeRelayBaseURL,
   parseRelayPairingURI,
   createRelayClient,
+  replaceAuthCookie,
 } from '../lib/relay.js'
 import { createPocketBridgeServer } from '../lib/acp/pocket-server.js'
 import { parseAcpArgs, readOrCreateAcpRelayConfig } from '../lib/acp/cli.js'
@@ -665,5 +666,205 @@ test('createRelayClient negotiates gzip for compressible JSON, keeps legacy clie
   } finally {
     client.stop()
     await new Promise((r) => server.close(r))
+  }
+})
+
+test('createRelayClient transparently recovers from stale dsh-auth 401 on http_req and emits Set-Cookie', async () => {
+  assert.equal(
+    replaceAuthCookie('dsh-auth=old; dsh-pocket-device=dev123', 'dsh-auth=fresh'),
+    'dsh-pocket-device=dev123; dsh-auth=fresh',
+  )
+  assert.equal(replaceAuthCookie('', 'dsh-auth=fresh'), 'dsh-auth=fresh')
+
+  const seenCookies = []
+  const server = http.createServer((req, res) => {
+    const cookie = String(req.headers.cookie || '')
+    seenCookies.push(cookie)
+    if (cookie.includes('dsh-auth=fresh')) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, sessions: [] }))
+    } else {
+      res.writeHead(401, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: false, error: 'unauthorized' }))
+    }
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const port = server.address().port
+
+  const creds = generateRelayCredentials()
+  const keyBuf = decodeRelayKey(creds.key)
+  const reassembler = new FrameReassembler(keyBuf)
+  const replies = new Map()
+  let relaySocket = null
+
+  class MockRelayWS {
+    constructor(url) {
+      this.url = url
+      this.readyState = 0
+      this.binaryType = 'arraybuffer'
+      relaySocket = this
+      queueMicrotask(() => {
+        this.readyState = 1
+        this.onopen?.()
+      })
+    }
+    send(data) {
+      if (typeof data === 'string') return
+      const plain = reassembler.push(Buffer.from(data))
+      if (plain) {
+        const msg = JSON.parse(plain.toString('utf8'))
+        replies.set(msg.id, msg)
+      }
+    }
+    close() {
+      this.readyState = 3
+    }
+  }
+
+  let refreshCalls = 0
+  const client = createRelayClient({
+    roomId: creds.roomId,
+    token: creds.token,
+    key: creds.key,
+    localBaseUrl: `http://127.0.0.1:${port}`,
+    WebSocketImpl: MockRelayWS,
+    keepaliveMs: 60_000,
+    resolveFreshAuthCookie: async () => {
+      refreshCalls += 1
+      return 'dsh-auth=fresh'
+    },
+  })
+  client.start()
+  await new Promise((r) => setTimeout(r, 20))
+
+  try {
+    const frames = encodeEncryptedFrames({
+      t: 'http_req',
+      id: 'auth-retry-1',
+      method: 'GET',
+      path: '/api/sessions',
+      headers: { Cookie: 'dsh-auth=old; dsh-pocket-device=dev123' },
+    }, keyBuf)
+    for (const f of frames) relaySocket.onmessage?.({ data: f })
+
+    const deadline = Date.now() + 2000
+    while (!replies.has('auth-retry-1') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    const reply = replies.get('auth-retry-1')
+    assert.ok(reply, 'expected http_res reply')
+    assert.equal(reply.status, 200)
+    assert.equal(refreshCalls, 1)
+    assert.deepEqual(seenCookies, [
+      'dsh-auth=old; dsh-pocket-device=dev123',
+      'dsh-pocket-device=dev123; dsh-auth=fresh',
+    ])
+    assert.ok(
+      Array.isArray(reply.set_cookies) && reply.set_cookies.some((c) => c.includes('dsh-auth=fresh')),
+      'expected set_cookies to include fresh dsh-auth for iOS cookieJar sync',
+    )
+    assert.ok(
+      String(reply.headers?.['set-cookie'] || '').includes('dsh-auth=fresh'),
+      'expected headers.set-cookie to include fresh dsh-auth',
+    )
+  } finally {
+    client.stop()
+    await new Promise((r) => server.close(r))
+  }
+})
+
+test('createRelayClient transparently retries ws_open once with fresh dsh-auth after 401 handshake failure', async () => {
+  const creds = generateRelayCredentials()
+  const keyBuf = decodeRelayKey(creds.key)
+  const reassembler = new FrameReassembler(keyBuf)
+  const emitted = []
+  let relaySocket = null
+  const localWsAttempts = []
+
+  class MockDualWS {
+    constructor(url, opts) {
+      this.url = url
+      this.opts = opts
+      this.readyState = 0
+      this.binaryType = 'arraybuffer'
+      if (String(url).includes('/r/dsh/')) {
+        relaySocket = this
+        queueMicrotask(() => {
+          this.readyState = 1
+          this.onopen?.()
+        })
+      } else {
+        const cookie = String(opts?.headers?.Cookie || opts?.headers?.cookie || '')
+        localWsAttempts.push(cookie)
+        queueMicrotask(() => {
+          if (cookie.includes('dsh-auth=fresh')) {
+            this.readyState = 1
+            this.onopen?.()
+          } else {
+            this.readyState = 3
+            this.onerror?.({ message: 'Unexpected server response: 401' })
+            this.onclose?.({ code: 1006, reason: '' })
+          }
+        })
+      }
+    }
+    send(data) {
+      if (typeof data === 'string') return
+      const plain = reassembler.push(Buffer.from(data))
+      if (plain) {
+        emitted.push(JSON.parse(plain.toString('utf8')))
+      }
+    }
+    close() {
+      this.readyState = 3
+    }
+  }
+
+  let refreshCalls = 0
+  const client = createRelayClient({
+    roomId: creds.roomId,
+    token: creds.token,
+    key: creds.key,
+    localBaseUrl: 'http://127.0.0.1:3096',
+    WebSocketImpl: MockDualWS,
+    keepaliveMs: 60_000,
+    resolveFreshAuthCookie: async () => {
+      refreshCalls += 1
+      return 'dsh-auth=fresh'
+    },
+  })
+  client.start()
+  await new Promise((r) => setTimeout(r, 20))
+
+  try {
+    const frames = encodeEncryptedFrames({
+      t: 'ws_open',
+      id: 'ws-retry-1',
+      path: '/api/remote.mux',
+      headers: { Cookie: 'dsh-auth=old; dsh-pocket-device=dev123' },
+    }, keyBuf)
+    for (const f of frames) relaySocket.onmessage?.({ data: f })
+
+    const deadline = Date.now() + 2000
+    while (!emitted.some((m) => m.t === 'ws_opened' && m.id === 'ws-retry-1') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    assert.equal(refreshCalls, 1)
+    assert.deepEqual(localWsAttempts, [
+      'dsh-auth=old; dsh-pocket-device=dev123',
+      'dsh-pocket-device=dev123; dsh-auth=fresh',
+    ])
+    assert.equal(
+      emitted.some((m) => m.t === 'ws_opened' && m.id === 'ws-retry-1'),
+      true,
+      'expected ws_opened after transparent auth refresh retry',
+    )
+    assert.equal(
+      emitted.some((m) => m.t === 'ws_err' && m.id === 'ws-retry-1'),
+      false,
+      'must not emit ws_err when retry succeeds',
+    )
+  } finally {
+    client.stop()
   }
 })

@@ -9,6 +9,7 @@ ISSUER=04b7fa0e-8250-419f-a0f8-a849c3fed9ca
 STAMP=$(date +%Y%m%d-%H%M)
 ARCHIVE="/tmp/DSHPocket-$STAMP.xcarchive"
 EXPORT="/tmp/dsh-export-$STAMP"
+trap 'rm -rf "$ARCHIVE" "$EXPORT"' EXIT
 
 echo "== 1/3 归档 =="
 xcodebuild -project DSHPocket.xcodeproj -scheme DSHPocket -configuration Release \
@@ -22,4 +23,4 @@ echo "IPA: $IPA"
 
 echo "== 3/3 上传 TestFlight =="
 xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$KEY" --apiIssuer "$ISSUER" | tail -8
-echo "完成。到 App Store Connect → TestFlight 看处理状态。"
+echo "完成。已清理临时归档，内部自动分发组将在 Apple 处理为 VALID 后自动推送。"

@@ -23,12 +23,17 @@ struct PocketStep: Identifiable {
     let number: Int
     let name: String
     let detail: String
+    var arguments = ""
     var resultText = ""
     var isError = false
     var finished = false
     var images: [PocketImageRef] = []
     /// 过程正文默认不留在内存里，展开后再拉取。
     var detailsLoaded = false
+
+    var isSubagent: Bool {
+        DSHSubagentRunExtractor.isSubagentTool(name)
+    }
 
     var label: String {
         switch name {
@@ -42,6 +47,7 @@ struct PocketStep: Identifiable {
         case "job_output": L10n.t("读取了任务输出")
         case "todo_write": L10n.t("更新了待办")
         case "ask_user_question": L10n.t("向你确认问题")
+        case "subagent", "subagent_fork": L10n.t("调用了子智能体")
         default: name
         }
     }
@@ -74,6 +80,7 @@ struct PocketStep: Identifiable {
         case "web_search", "web_fetch": "globe"
         case "todo_write": "checklist"
         case "ask_user_question": "questionmark.bubble"
+        case "subagent", "subagent_fork": "person.2.wave.2"
         default: "gearshape"
         }
     }

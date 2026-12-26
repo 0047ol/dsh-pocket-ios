@@ -34,6 +34,9 @@ struct RootView: View {
             sessionsTab
                 .tabItem { Label(AppTab.sessions.title, systemImage: AppTab.sessions.symbol) }
                 .tag(AppTab.sessions)
+            SubagentsTabView(model: model)
+                .tabItem { Label(AppTab.subagents.title, systemImage: AppTab.subagents.symbol) }
+                .tag(AppTab.subagents)
             if FeatureFlags.memory && showMemoryTab {
                 MemoryTabView(model: model) { selectedTab = .settings }
                     .tabItem { Label(AppTab.memory.title, systemImage: AppTab.memory.symbol) }
@@ -210,9 +213,11 @@ struct RootView: View {
             // 否则 `$events` 会一直滞留在启动时的旧主机上（2026-12-05 真机实测踩坑）。
             guard model.connection.isConnected, !model.demo.isDemoMode else {
                 model.stopRemoteEvents()
+                model.registeredSubagents = []
                 return
             }
             model.restartRemoteEvents()
+            await model.refreshSubagents()
         }
         .task(id: model.connection.isConnected) {
             // 周期刷新会话列表，识别"其他会话跑完了"（完成提醒的红点/通知）。

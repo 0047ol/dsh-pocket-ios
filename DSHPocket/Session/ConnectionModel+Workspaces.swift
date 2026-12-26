@@ -143,7 +143,15 @@ extension ConnectionModel {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response): (Data, URLResponse)
+        if DSHRelayURL.isRelayAddress(base.absoluteString) {
+            guard let relaySession = RelayConnectionManager.shared.session(for: base.absoluteString) else {
+                throw DirectoryError(message: L10n.t("设备凭证失效，请重新扫码"))
+            }
+            (data, response) = try await DSHRelayHTTPTransport(session: relaySession).data(for: request)
+        } else {
+            (data, response) = try await URLSession.shared.data(for: request)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         if status == 401 { throw DirectoryError(message: L10n.t("设备凭证失效，请重新扫码")) }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

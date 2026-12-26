@@ -19,7 +19,7 @@ struct DirectoryListing: Hashable {
     let parent: String?
     let dirs: [DirectoryEntry]
 
-    /// 面包屑：把 `/Users/ruska/projects/foo` 拆成可点的层级。
+    /// 面包屑：把 `/Users/alex/projects/foo` 拆成可点的层级。
     var crumbs: [(name: String, path: String)] {
         var result: [(String, String)] = []
         var current = ""

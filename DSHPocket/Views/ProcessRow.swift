@@ -20,7 +20,30 @@ struct ProcessRow: View {
     let expanded: Bool
     var loading = false
     @Bindable var model: ConnectionModel
+    var parentSessionId: String? = nil
+    var onInspectSubagent: ((DSHSubagentRun) -> Void)? = nil
     let toggle: () -> Void
+
+    private var subagentSteps: [PocketStep] {
+        group.steps.filter(\.isSubagent)
+    }
+
+    private func makeSubagentRun(for step: PocketStep) -> DSHSubagentRun {
+        let children = parentSessionId
+            .flatMap { model.sessionStore.subagentSessionsByParent[$0] }
+            ?? model.sessionStore.allSubagentSessions
+        return DSHSubagentRunExtractor.extract(
+            callId: step.id,
+            toolName: step.name,
+            arguments: step.arguments,
+            detail: step.detail,
+            finished: step.finished,
+            isError: step.isError,
+            resultText: step.resultText,
+            parentSessionId: parentSessionId,
+            childSessions: children.map(\.asSubagentSessionInfo)
+        )
+    }
 
     /// 最后一条未完成的步骤 = 当前正在执行的动作。
     private var runningStep: PocketStep? {
@@ -93,6 +116,18 @@ struct ProcessRow: View {
             ))
             .accessibilityHint(L10n.t(expanded ? "双击收起过程" : "双击展开过程"))
 
+            if !expanded && !subagentSteps.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(subagentSteps) { step in
+                        let run = makeSubagentRun(for: step)
+                        SubagentActivityCard(run: run) {
+                            onInspectSubagent?(run)
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+
             if expanded {
                 if loading {
                     HStack(spacing: 6) {
@@ -102,6 +137,12 @@ struct ProcessRow: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(group.steps) { step in
+                        if step.isSubagent {
+                            let run = makeSubagentRun(for: step)
+                            SubagentActivityCard(run: run) {
+                                onInspectSubagent?(run)
+                            }
+                        } else {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .top, spacing: 8) {
                                 Group {
@@ -130,6 +171,7 @@ struct ProcessRow: View {
                             ForEach(step.images) { ref in
                                 AttachmentThumbnail(ref: ref, model: model, size: 180)
                             }
+                        }
                         }
                     }
                 }

@@ -398,6 +398,19 @@ final class DemoFlowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "地址格式不对")).firstMatch.exists,
                        "中继连接后不应出现「地址格式不对」红字")
         XCTAssertFalse(app.buttons["扫一扫，连接电脑"].exists, "应已进入已连接会话页，而非停留在未连接扫码页")
+
+        // 顺手验证「子智能体」Tab：纯对话列表样式、无认证过期报错、右上角新建入口正常
+        let subagentsTab = app.tabBars.buttons["子智能体"].firstMatch
+        XCTAssertTrue(subagentsTab.waitForExistence(timeout: 6), "底栏应出现「子智能体」Tab")
+        subagentsTab.tap()
+
+        sleep(1)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "认证已过期")).firstMatch.exists,
+                       "进入子智能体页不应出现认证过期红字")
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "DSHError")).firstMatch.exists,
+                       "进入子智能体页不应出现 DSHError 报错")
+        XCTAssertTrue(app.buttons["subagents-add-button"].firstMatch.waitForExistence(timeout: 4),
+                      "子智能体页右上角应显示 + 新建按钮")
     }
 
     /// 联调：点对话里的本地 md 链接 → 预览页出现。

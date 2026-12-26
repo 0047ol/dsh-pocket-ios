@@ -465,6 +465,75 @@ function forwardLocalHTTP(localBaseUrl, envelope, {
 }
 
 /**
+ * Replace any existing `dsh-auth*=...` cookie in a `Cookie` header with `freshCookie`
+ * (or append/set it when absent), preserving unrelated cookies such as `dsh-pocket-device`.
+ */
+export function replaceAuthCookie(cookieHeader, freshCookie) {
+  const cleanFresh = String(freshCookie ?? '').trim()
+  if (!cleanFresh) return String(cookieHeader ?? '')
+  const parts = String(cookieHeader ?? '')
+    .split(';')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && !/^dsh-auth[^=]*=/i.test(p))
+  parts.push(cleanFresh)
+  return parts.join('; ')
+}
+
+function findHeaderCaseInsensitive(headers, targetLower) {
+  if (!headers || typeof headers !== 'object') return null
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === targetLower && v != null) return { key: k, value: String(v) }
+  }
+  return null
+}
+
+function withReplacedCookieHeaders(headers, freshCookie) {
+  const out = {}
+  let existingCookie = ''
+  if (headers && typeof headers === 'object') {
+    for (const [k, v] of Object.entries(headers)) {
+      if (v == null) continue
+      if (k.toLowerCase() === 'cookie') {
+        existingCookie = String(v)
+      } else {
+        out[k] = v
+      }
+    }
+  }
+  out.Cookie = replaceAuthCookie(existingCookie, freshCookie)
+  return out
+}
+
+function isAuthHandshakePath(rawPath) {
+  const pathname = String(rawPath || '').split('?')[0]
+  return pathname === '/dsh-pocket-ios/login'
+    || pathname === '/dsh-pocket-ios/pair'
+    || pathname === '/dsh-pocket-ios/refresh'
+}
+
+function extractAuthCookiePair(cookieHeader) {
+  const parts = String(cookieHeader ?? '').split(';')
+  for (const part of parts) {
+    const trimmed = part.trim()
+    if (/^dsh-auth[^=]*=[^;]+/i.test(trimmed)) return trimmed
+  }
+  return null
+}
+
+function mergeSetCookieIntoReply(reply, freshCookie) {
+  const setCookieLine = `${freshCookie}; Path=/; HttpOnly; SameSite=Lax`
+  const nextSetCookies = Array.isArray(reply.set_cookies) ? [...reply.set_cookies] : []
+  if (!nextSetCookies.some((c) => c.startsWith(`${freshCookie};`) || c === freshCookie)) {
+    nextSetCookies.push(setCookieLine)
+  }
+  return {
+    ...reply,
+    headers: { ...(reply.headers || {}), 'set-cookie': setCookieLine },
+    set_cookies: nextSetCookies,
+  }
+}
+
+/**
  * Create the host-side E2EE WebSocket Relay client that connects to `relay.pobbot.com`
  * and bridges tunneled HTTP/WS requests to the local DSH proxy port.
  */
@@ -474,6 +543,7 @@ export function createRelayClient({
   token,
   key,
   localBaseUrl,
+  resolveFreshAuthCookie = null,
   WebSocketImpl = globalThis.WebSocket,
   keepaliveMs = RELAY_KEEPALIVE_MS,
   streamFlushMs = RELAY_STREAM_FLUSH_MS,
@@ -496,9 +566,32 @@ export function createRelayClient({
   let lastError = null
   let clientOnline = false
   let clientCount = 0
+  let cachedFreshAuthCookie = null
+  let inFlightRefreshPromise = null
   const reassembler = new FrameReassembler(keyBuffer)
   const localSockets = new Map() // streamId -> WebSocket
   const localCoalescers = new Map() // streamId -> StreamFrameCoalescer
+
+  async function getFreshAuthCookie({ force = false } = {}) {
+    if (typeof resolveFreshAuthCookie !== 'function') return null
+    if (!force && cachedFreshAuthCookie) return cachedFreshAuthCookie
+    if (inFlightRefreshPromise) return inFlightRefreshPromise
+    inFlightRefreshPromise = Promise.resolve()
+      .then(() => resolveFreshAuthCookie({ force }))
+      .then((cookie) => {
+        const clean = typeof cookie === 'string' ? cookie.trim() : ''
+        if (clean && /^dsh-auth[^=]*=[^;]+/i.test(clean)) {
+          cachedFreshAuthCookie = clean
+          return clean
+        }
+        return null
+      })
+      .catch(() => null)
+      .finally(() => {
+        inFlightRefreshPromise = null
+      })
+    return inFlightRefreshPromise
+  }
 
   function setState(next, err = null) {
     state = next
@@ -542,11 +635,41 @@ export function createRelayClient({
     if (!msg || typeof msg !== 'object') return
 
     if (msg.t === 'http_req') {
-      const reply = await forwardLocalHTTP(localBaseUrl, msg, {
+      const canAutoRefresh = typeof resolveFreshAuthCookie === 'function' && !isAuthHandshakePath(msg.path)
+      let forwardMsg = msg
+      let appliedFreshCookie = null
+
+      if (canAutoRefresh && cachedFreshAuthCookie) {
+        const incomingCookie = findHeaderCaseInsensitive(msg.headers, 'cookie')?.value ?? ''
+        const incomingAuth = extractAuthCookiePair(incomingCookie)
+        if (incomingAuth && incomingAuth !== cachedFreshAuthCookie) {
+          forwardMsg = { ...msg, headers: withReplacedCookieHeaders(msg.headers, cachedFreshAuthCookie) }
+          appliedFreshCookie = cachedFreshAuthCookie
+        }
+      }
+
+      let reply = await forwardLocalHTTP(localBaseUrl, forwardMsg, {
         onStreamEnvelope: sendEncrypted,
         streamFlushMs,
         streamMaxBatchBytes,
       })
+
+      if (canAutoRefresh && reply && reply.status === 401) {
+        const fresh = await getFreshAuthCookie({ force: Boolean(appliedFreshCookie) })
+        if (fresh) {
+          const retryMsg = { ...msg, headers: withReplacedCookieHeaders(msg.headers, fresh) }
+          reply = await forwardLocalHTTP(localBaseUrl, retryMsg, {
+            onStreamEnvelope: sendEncrypted,
+            streamFlushMs,
+            streamMaxBatchBytes,
+          })
+          appliedFreshCookie = fresh
+        }
+      }
+
+      if (reply && appliedFreshCookie && reply.status >= 200 && reply.status < 400) {
+        reply = mergeSetCookieIntoReply(reply, appliedFreshCookie)
+      }
       if (reply) sendEncrypted(reply)
       return
     }
@@ -573,7 +696,7 @@ export function createRelayClient({
       const prev = localSockets.get(streamId)
       if (prev) { try { prev.close() } catch {} }
       const rawHeaders = msg.headers && typeof msg.headers === 'object' ? msg.headers : null
-      const wsHeaders = {}
+      let wsHeaders = {}
       if (rawHeaders) {
         for (const [k, v] of Object.entries(rawHeaders)) {
           if (v == null) continue
@@ -582,57 +705,90 @@ export function createRelayClient({
           wsHeaders[k] = String(v)
         }
       }
-      const localWs = Object.keys(wsHeaders).length > 0
-        ? new WebSocketImpl(target, { headers: wsHeaders })
-        : new WebSocketImpl(target)
-      localSockets.set(streamId, localWs)
-      const useBatch = msg.batch === true
-      const coalescer = useBatch
-        ? new StreamFrameCoalescer({
-            flushMs: streamFlushMs,
-            maxBatchBytes: streamMaxBatchBytes,
-            onFlush: (items) => {
-              if (items.length === 1) {
-                sendEncrypted({ t: 'ws_msg', id: streamId, kind: items[0].kind, data: items[0].data })
-              } else {
-                sendEncrypted({ t: 'ws_batch', id: streamId, items })
-              }
-            },
-          })
-        : null
-      if (coalescer) localCoalescers.set(streamId, coalescer)
-      localWs.binaryType = 'arraybuffer'
-      localWs.onopen = () => {
-        sendEncrypted({ t: 'ws_opened', id: streamId })
+      if (typeof resolveFreshAuthCookie === 'function' && cachedFreshAuthCookie) {
+        wsHeaders = withReplacedCookieHeaders(wsHeaders, cachedFreshAuthCookie)
       }
-      localWs.onmessage = (event) => {
-        if (typeof event.data === 'string') {
-          if (coalescer) {
-            coalescer.push({ kind: 'text', data: event.data }, Buffer.byteLength(event.data, 'utf8'))
+      const useBatch = msg.batch === true
+
+      const openLocalWs = (attemptHeaders, retried) => {
+        const localWs = Object.keys(attemptHeaders).length > 0
+          ? new WebSocketImpl(target, { headers: attemptHeaders })
+          : new WebSocketImpl(target)
+        localSockets.set(streamId, localWs)
+        const coalescer = useBatch
+          ? new StreamFrameCoalescer({
+              flushMs: streamFlushMs,
+              maxBatchBytes: streamMaxBatchBytes,
+              onFlush: (items) => {
+                if (items.length === 1) {
+                  sendEncrypted({ t: 'ws_msg', id: streamId, kind: items[0].kind, data: items[0].data })
+                } else {
+                  sendEncrypted({ t: 'ws_batch', id: streamId, items })
+                }
+              },
+            })
+          : null
+        if (coalescer) localCoalescers.set(streamId, coalescer)
+        localWs.binaryType = 'arraybuffer'
+        let opened = false
+        let retrying = false
+
+        localWs.onopen = () => {
+          opened = true
+          sendEncrypted({ t: 'ws_opened', id: streamId })
+        }
+        localWs.onmessage = (event) => {
+          if (typeof event.data === 'string') {
+            if (coalescer) {
+              coalescer.push({ kind: 'text', data: event.data }, Buffer.byteLength(event.data, 'utf8'))
+            } else {
+              sendEncrypted({ t: 'ws_msg', id: streamId, kind: 'text', data: event.data })
+            }
           } else {
-            sendEncrypted({ t: 'ws_msg', id: streamId, kind: 'text', data: event.data })
-          }
-        } else {
-          const b = Buffer.from(event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : event.data)
-          const b64 = b.toString('base64')
-          if (coalescer) {
-            coalescer.push({ kind: 'bin', data: b64 }, b64.length)
-          } else {
-            sendEncrypted({ t: 'ws_msg', id: streamId, kind: 'bin', data: b64 })
+            const b = Buffer.from(event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : event.data)
+            const b64 = b.toString('base64')
+            if (coalescer) {
+              coalescer.push({ kind: 'bin', data: b64 }, b64.length)
+            } else {
+              sendEncrypted({ t: 'ws_msg', id: streamId, kind: 'bin', data: b64 })
+            }
           }
         }
+        localWs.onerror = (ev) => {
+          if (!opened && !retried && typeof resolveFreshAuthCookie === 'function') {
+            retrying = true
+            coalescer?.clear()
+            try { localWs.close() } catch {}
+            void (async () => {
+              const fresh = await getFreshAuthCookie({ force: true })
+              if (fresh && localSockets.get(streamId) === localWs) {
+                const retryHeaders = withReplacedCookieHeaders(attemptHeaders, fresh)
+                openLocalWs(retryHeaders, true)
+                return
+              }
+              if (localSockets.get(streamId) === localWs) {
+                localCoalescers.delete(streamId)
+                localSockets.delete(streamId)
+                const detail = ev?.error?.message || ev?.message || 'local websocket error'
+                sendEncrypted({ t: 'ws_err', id: streamId, message: detail })
+              }
+            })()
+            return
+          }
+          coalescer?.flush()
+          const detail = ev?.error?.message || ev?.message || 'local websocket error'
+          sendEncrypted({ t: 'ws_err', id: streamId, message: detail })
+        }
+        localWs.onclose = (ev) => {
+          if (retrying || localSockets.get(streamId) !== localWs) return
+          coalescer?.flush()
+          localCoalescers.delete(streamId)
+          localSockets.delete(streamId)
+          sendEncrypted({ t: 'ws_close', id: streamId, code: ev?.code ?? 1000, reason: ev?.reason ?? '' })
+        }
       }
-      localWs.onerror = (ev) => {
-        coalescer?.flush()
-        const detail = ev?.error?.message || ev?.message || 'local websocket error'
-        sendEncrypted({ t: 'ws_err', id: streamId, message: detail })
-      }
-      localWs.onclose = (ev) => {
-        coalescer?.flush()
-        localCoalescers.delete(streamId)
-        localSockets.delete(streamId)
-        sendEncrypted({ t: 'ws_close', id: streamId, code: ev?.code ?? 1000, reason: ev?.reason ?? '' })
-      }
+
+      openLocalWs(wsHeaders, false)
       return
     }
 

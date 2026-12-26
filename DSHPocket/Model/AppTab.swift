@@ -7,6 +7,7 @@ import Foundation
 
 enum AppTab: String, CaseIterable, Identifiable {
     case sessions
+    case subagents
     case memory
     case settings
 
@@ -15,6 +16,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .sessions: return L10n.t("会话")
+        case .subagents: return L10n.t("子智能体")
         case .memory: return L10n.t("记忆")
         case .settings: return L10n.t("设置")
         }
@@ -23,6 +25,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .sessions: return "bubble.left.and.bubble.right"
+        case .subagents: return "cpu"
         case .memory: return "brain"
         case .settings: return "gearshape"
         }

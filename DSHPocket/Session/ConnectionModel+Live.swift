@@ -222,7 +222,7 @@ extension ConnectionModel {
         switch step {
         case .toolCall(let sequence, let turn, let callId, let name, let detail, let arguments):
             conversation.applyToolCall(
-                sequence: sequence, turn: turn, callId: callId, name: name, detail: detail,
+                sequence: sequence, turn: turn, callId: callId, name: name, detail: detail, arguments: arguments,
                 recordDiagnostic: { [weak self] in self?.recordDiagnostic($0) }
             )
             if name == "ask_user_question" {

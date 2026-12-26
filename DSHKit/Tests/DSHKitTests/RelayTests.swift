@@ -146,6 +146,28 @@ final class RelayTests: XCTestCase {
         }
     }
 
+    func testRelaySessionClearAuthCookiesPreservesDeviceToken() async throws {
+        let config = DSHRelayConfig(
+            relayURL: "https://relay.pobbot.com",
+            roomId: "AbCdEfGhIjKlMnOpQrStUvWx",
+            token: "0123456789abcdef0123456789abcdef",
+            keyBase64: sampleKeyBase64()
+        )
+        let session = try DSHRelaySession(config: config)
+        await session.setCookie(name: "dsh-auth-3096", value: "stale-ticket")
+        await session.setCookie(name: "dsh-pocket-device", value: "dev-tok-keep")
+
+        let hadAuthBefore = await session.hasAuthCookie()
+        XCTAssertTrue(hadAuthBefore)
+
+        await session.clearAuthCookies()
+
+        let hasAuthAfter = await session.hasAuthCookie()
+        let deviceAfter = await session.deviceToken()
+        XCTAssertFalse(hasAuthAfter, "Stale dsh-auth cookie must be purged before refresh")
+        XCTAssertEqual(deviceAfter, "dev-tok-keep", "Long-lived device token cookie must be preserved")
+    }
+
     func testLiveRelayPairingE2E() async throws {
         guard let uri = ProcessInfo.processInfo.environment["LIVE_RELAY_PAIR_URI"], !uri.isEmpty else {
             throw XCTSkip("Set LIVE_RELAY_PAIR_URI to run live Swift E2EE relay pairing E2E")
@@ -179,5 +201,18 @@ final class RelayTests: XCTestCase {
         )
         let list = try await client.sessions()
         XCTAssertGreaterThanOrEqual(list.count, 0)
+    }
+
+    func testURLSessionWebSocketTransportRejectsNonWebSocketSchemesWithoutCrashing() async {
+        let transport = DSHURLSessionWebSocketTransport()
+        let relayURL = URL(string: "dsh-relay://relay.pobbot.com/room-abc123")!
+        do {
+            _ = try await transport.connect(url: relayURL)
+            XCTFail("Expected DSHError.invalidAddress for dsh-relay:// URL")
+        } catch let error as DSHError {
+            XCTAssertEqual(error, .invalidAddress)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 }

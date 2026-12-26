@@ -11,6 +11,7 @@ struct TimelineRowItem: TimelineRow {
     enum Kind {
         case message(PocketMessage, isCompact: Bool)
         case group(PocketStepGroup, expanded: Bool, loading: Bool)
+        case subagentStep(PocketStep)
         case failure(TurnFailureNotice)
         case headerStatus(isLoadingOlder: Bool, historyLoadFailed: Bool)
     }
@@ -38,8 +39,20 @@ extension ConversationView {
                     return .handled
                 })
         case .group(let group, let expanded, let loading):
-            ProcessRow(group: group, expanded: expanded, loading: loading, model: model) {
+            ProcessRow(
+                group: group,
+                expanded: expanded,
+                loading: loading,
+                model: model,
+                parentSessionId: session.sessionId,
+                onInspectSubagent: { inspectingSubagentRun = $0 }
+            ) {
                 handleProcessToggle(group)
+            }
+        case .subagentStep(let step):
+            let run = makeSubagentRun(for: step)
+            SubagentActivityCard(run: run) {
+                inspectingSubagentRun = run
             }
         case .failure(let failure):
             TurnFailureRow(failure: failure)
@@ -57,7 +70,23 @@ extension ConversationView {
         let sequence: Int
         let message: PocketMessage?
         let group: PocketStepGroup?
+        let subagentStep: PocketStep?
         let failure: TurnFailureNotice?
+    }
+
+    func makeSubagentRun(for step: PocketStep) -> DSHSubagentRun {
+        let children = model.sessionStore.subagentSessionsByParent[session.sessionId] ?? []
+        return DSHSubagentRunExtractor.extract(
+            callId: step.id,
+            toolName: step.name,
+            arguments: step.arguments,
+            detail: step.detail,
+            finished: step.finished,
+            isError: step.isError,
+            resultText: step.resultText,
+            parentSessionId: session.sessionId,
+            childSessions: children.map(\.asSubagentSessionInfo)
+        )
     }
 
     /// 优先直读本会话自己的 `ConversationState`（不依赖全局单焦点，消除首帧白屏）。
@@ -111,6 +140,7 @@ extension ConversationView {
                 sequence: message.sequence,
                 message: message,
                 group: nil,
+                subagentStep: nil,
                 failure: nil
             )
             byID[entry.id] = entry
@@ -132,6 +162,26 @@ extension ConversationView {
                     sequence: group.sequence,
                     message: nil,
                     group: group,
+                    subagentStep: nil,
+                    failure: nil
+                )
+                byID[entry.id] = entry
+                keys.append(TimelineSortKey(
+                    id: entry.id,
+                    sortKey: entry.sortKey,
+                    sequence: entry.sequence,
+                    isMessage: false
+                ))
+            }
+        } else {
+            for step in conversation.steps where step.isSubagent {
+                let entry = TimelineEntry(
+                    id: "subagent-\(step.id)",
+                    sortKey: step.sequence,
+                    sequence: step.sequence,
+                    message: nil,
+                    group: nil,
+                    subagentStep: step,
                     failure: nil
                 )
                 byID[entry.id] = entry
@@ -151,6 +201,7 @@ extension ConversationView {
                 sequence: failure.sequence,
                 message: nil,
                 group: nil,
+                subagentStep: nil,
                 failure: failure
             )
             byID[entry.id] = entry
@@ -209,6 +260,19 @@ extension ConversationView {
                     topGap: topGap,
                     renderDigest: digest
                 ))
+            } else if let step = entry.subagentStep {
+                var hasher = Hasher()
+                hasher.combine(step.id)
+                hasher.combine(step.finished)
+                hasher.combine(step.isError)
+                hasher.combine(step.resultText.count)
+                hasher.combine(Int(topGap))
+                rows.append(TimelineRowItem(
+                    id: entry.id,
+                    kind: .subagentStep(step),
+                    topGap: topGap,
+                    renderDigest: hasher.finalize()
+                ))
             } else if let failure = entry.failure {
                 var hasher = Hasher()
                 hasher.combine(failure)
@@ -235,6 +299,7 @@ extension ConversationView {
                 sequence: streamMsg.sequence,
                 message: streamMsg,
                 group: nil,
+                subagentStep: nil,
                 failure: nil
             )
             let topGap: CGFloat = ordered.last.map { Self.messageSpacing(previous: $0, current: streamEntry) } ?? 0
@@ -305,8 +370,8 @@ extension ConversationView {
 
     static func messageSpacing(previous: TimelineEntry, current: TimelineEntry) -> CGFloat {
         CGFloat(TimelineSpacing.between(
-            previousIsGroup: previous.group != nil || previous.failure != nil,
-            currentIsGroup: current.group != nil || current.failure != nil,
+            previousIsGroup: previous.group != nil || previous.subagentStep != nil || previous.failure != nil,
+            currentIsGroup: current.group != nil || current.subagentStep != nil || current.failure != nil,
             previousIsUser: previous.message?.isUser,
             currentIsUser: current.message?.isUser
         ))

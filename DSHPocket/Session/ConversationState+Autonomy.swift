@@ -96,9 +96,10 @@ extension ConversationState {
     // MARK: - 过程步骤与回合生命周期
 
     @MainActor
-    func applyToolCall(sequence: Int, turn: Int, callId: String, name: String, detail: String, recordDiagnostic: (String) -> Void) {
+    func applyToolCall(sequence: Int, turn: Int, callId: String, name: String, detail: String, arguments: String = "", recordDiagnostic: (String) -> Void) {
         if !steps.contains(where: { $0.id == callId }) {
-            steps.append(PocketStep(id: callId, sequence: sequence, turn: turn, number: 0, name: name, detail: detail))
+            let keptArgs = DSHSubagentRunExtractor.isSubagentTool(name) ? arguments : ""
+            steps.append(PocketStep(id: callId, sequence: sequence, turn: turn, number: 0, name: name, detail: detail, arguments: keptArgs))
             steps.sort { $0.sequence < $1.sequence }
             recordDiagnostic("过程：\(name)\(detail.isEmpty ? "" : "（\(detail)）")")
         }
@@ -109,6 +110,10 @@ extension ConversationState {
         guard let index = steps.firstIndex(where: { $0.id == callId }) else { return }
         steps[index].isError = isError
         steps[index].finished = true
+        if !storeBodies && steps[index].isSubagent {
+            steps[index].resultText = String(text.prefix(2000))
+            return
+        }
         guard storeBodies else { return }
         steps[index].resultText = text
         steps[index].detailsLoaded = true

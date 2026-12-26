@@ -97,6 +97,7 @@ export function isAnonymousChannelPath(pathname, channel = '/dsh-pocket-ios') {
     || pathname === `${channel}/cli.mode`
     || pathname === `${channel}/memory`
     || pathname.startsWith(`${channel}/memory/`)
+    || pathname.startsWith(`${channel}/subagents.`)
 }
 
 /**

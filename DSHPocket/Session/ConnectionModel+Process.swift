@@ -49,8 +49,9 @@ extension ConnectionModel {
         for record in records {
             switch record {
             case .step(let step):
-                // 精简模式不上屏过程；问答调用与回合边界（turn/start, turn/end）必须保留。
-                guard showToolProcess || step.isQuestionCall || step.isTurnBoundary else { continue }
+                // 精简模式不上屏普通过程；问答调用、子智能体调用及回合边界必须保留。
+                let isKeptResult = steps.contains { $0.id == Self.callId(of: step) }
+                guard showToolProcess || step.isQuestionCall || step.isSubagentCall || step.isTurnBoundary || isKeptResult else { continue }
                 applyStep(step)
             case .title(_, let title):
                 if !title.isEmpty { updateSessionTitle(title) }
@@ -78,13 +79,14 @@ extension ConnectionModel {
     @MainActor
     func applyStep(_ event: DSHStepEvent, storeBodies: Bool = false, startedAt: Date? = nil) {
         switch event {
-        case .toolCall(let sequence, let turn, _, let name, let detail, _):
+        case .toolCall(let sequence, let turn, _, let name, let detail, let arguments):
             let callId = Self.callId(of: event)
             guard !callId.isEmpty, !steps.contains(where: { $0.id == callId }) else { return }
             // 未知工具时 DSHKit 会把工具名当 detail：与标题重复，界面上不再显示一遍。
             let shownDetail = detail == name ? "" : detail
+            let keptArgs = DSHSubagentRunExtractor.isSubagentTool(name) ? arguments : ""
             let step = PocketStep(id: callId, sequence: sequence, turn: turn, number: 0,
-                                  name: name, detail: shownDetail)
+                                  name: name, detail: shownDetail, arguments: keptArgs)
             steps.append(step)
             steps.sort { $0.sequence < $1.sequence }
             recordDiagnostic("过程：\(step.label)\(step.detail.isEmpty ? "" : "（\(step.detail)）")")
@@ -96,6 +98,10 @@ extension ConnectionModel {
             guard let index = steps.firstIndex(where: { $0.id == callId }) else { return }
             steps[index].isError = isError
             steps[index].finished = true
+            if !storeBodies && steps[index].isSubagent {
+                steps[index].resultText = String(text.prefix(2000))
+                return
+            }
             // 过程正文默认不进内存。展开时 storeBodies=true 再填。
             guard storeBodies else { return }
             steps[index].resultText = text

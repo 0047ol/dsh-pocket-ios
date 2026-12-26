@@ -78,6 +78,10 @@ public actor DSHRelaySession {
         cookieJar["dsh-pocket-device"] ?? cookieJar["dsh-acp-device"]
     }
 
+    public func clearAuthCookies() {
+        cookieJar = cookieJar.filter { !$0.key.hasPrefix("dsh-auth") }
+    }
+
     public func clearCookies() {
         cookieJar.removeAll()
     }

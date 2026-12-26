@@ -47,6 +47,7 @@ struct ConversationView: View {
     /// 本地 Markdown 文件链接点开后要预览的文件（2026-12-24）。
     @State private var previewMarkdownFile: MarkdownFilePreviewRequest?
     @State var previewImageGallery: MessageImageGalleryPresentation?
+    @State var inspectingSubagentRun: DSHSubagentRun?
     @State private var showingModelPicker = false
     @Environment(\.requestReview) private var requestReview
 
@@ -206,6 +207,9 @@ struct ConversationView: View {
 #endif
         .sheet(isPresented: $showingJobs) {
             JobsSheet(model: model)
+        }
+        .sheet(item: $inspectingSubagentRun) { run in
+            SubagentRunSheet(model: model, run: run)
         }
         .sheet(isPresented: $showingCamera) {
             CameraPicker { image in model.addDraftImage(image) }.ignoresSafeArea()

@@ -78,6 +78,9 @@ public struct DSHURLSessionWebSocketTransport: DSHWebSocketTransport {
     public static let defaultMaximumMessageSize = 16 * 1024 * 1024
 
     public func connect(url: URL) async throws -> DSHWebSocketConnection {
+        guard let scheme = url.scheme?.lowercased(), scheme == "ws" || scheme == "wss" else {
+            throw DSHError.invalidAddress
+        }
         let task = session.webSocketTask(with: url)
         task.maximumMessageSize = Self.defaultMaximumMessageSize
         task.resume()

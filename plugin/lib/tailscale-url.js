@@ -3,7 +3,7 @@
 // Tailscale 连接地址的「自我纠正」（纯逻辑，可单测）。
 //
 // 背景（2026-11-28 真实故障）：Mac 重装 Tailscale 后设备名从
-// `ruskamacbook-pro-1` 变成 `ruskamacbook-pro`，而插件把旧地址缓存在
+// `my-mac-1` 变成 `my-mac`，而插件把旧地址缓存在
 // tailscale.json 且**从不校验**——二维码永远指向一个已不存在的域名，
 // 用户扫码只会看到「未连接」。对 App Store 用户来说这是致命体验。
 //

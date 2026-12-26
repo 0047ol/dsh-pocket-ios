@@ -1,6 +1,7 @@
 // ComposerBar
 
 import SwiftUI
+import DSHKit
 
 /// 对话页底部输入栏：引用条、草稿图、加号菜单、输入框、发送按钮。
 ///
@@ -30,6 +31,15 @@ struct ComposerBar: View {
         model.activeConversation?.queuedMessages ?? []
     }
 
+    private var activeMention: (range: Range<String.Index>, query: String)? {
+        DSHSubagentMentionParser.activeQuery(in: model.draft)
+    }
+
+    private var filteredSubagents: [DSHSubagent] {
+        guard let mention = activeMention else { return [] }
+        return DSHSubagentMentionParser.filter(model.registeredSubagents.filter(\.enabled), query: mention.query)
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             if !queuedMessages.isEmpty {
@@ -49,10 +59,84 @@ struct ComposerBar: View {
             if !model.draftImages.isEmpty {
                 draftImagesRow
             }
+            if !filteredSubagents.isEmpty {
+                subagentMentionBar
+            }
             inputRow
         }
         .background(Color(uiColor: .systemBackground))
         .overlay(alignment: .top) { Rectangle().fill(PocketTheme.hairline).frame(height: 0.5) }
+        .animation(PocketMotion.animation(.snappy(duration: 0.18)), value: filteredSubagents.map(\.id))
+        .onChange(of: activeMention != nil) { _, isActive in
+            if isActive, model.registeredSubagents.isEmpty, model.connection.isConnected, !model.demo.isDemoMode {
+                Task { await model.refreshSubagents() }
+            }
+        }
+    }
+
+    private var mentionRowsStack: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(filteredSubagents.enumerated()), id: \.element.id) { index, subagent in
+                if index > 0 { Divider().opacity(0.45) }
+                Button {
+                    model.draft = DSHSubagentMentionParser.applying(slug: subagent.slug, to: model.draft)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text("@\(subagent.slug)")
+                                .font(.caption.monospaced().weight(.semibold))
+                                .foregroundStyle(PocketTheme.brandText)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(PocketTheme.brand.opacity(0.12), in: Capsule())
+                            Text(SubagentPresentation.localizedName(for: subagent))
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                            Spacer(minLength: 0)
+                        }
+                        let desc = SubagentPresentation.localizedDescription(for: subagent)
+                        if !desc.isEmpty {
+                            Text(desc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var subagentMentionBar: some View {
+        ViewThatFits(in: .vertical) {
+            mentionRowsStack
+            ScrollView(.vertical, showsIndicators: false) { mentionRowsStack }
+                .frame(height: 196)
+        }
+        .background(
+            Color(uiColor: .secondarySystemBackground),
+            in: RoundedRectangle(cornerRadius: PocketTheme.Radius.control, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PocketTheme.Radius.control, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.08), radius: 8, y: 2)
+        .padding(.horizontal)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("composer-subagent-mention-bar")
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     private func quoteBar(_ quote: PendingQuote) -> some View {

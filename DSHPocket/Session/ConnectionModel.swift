@@ -208,6 +208,8 @@ final class ConnectionModel {
     let approvalInbox = ApprovalInbox()
     /// 对话模式（Agent Preset）名单与默认切换状态。
     let agentPresets = AgentPresetStore()
+    /// 电脑端已注册的子智能体（用于「子智能体」Tab 与输入框 `@` 实时补全）。
+    var registeredSubagents: [DSHSubagent] = []
     /// `$events` 通道的常驻任务（provider 路径）。连上后一直跑，断开自动重连。
     @ObservationIgnored var remoteEventsTask: Task<Void, Never>?
     /// 会话列表的只读网络访问（spec/12）。
@@ -401,8 +403,10 @@ final class ConnectionModel {
     var syncClient: DSHClient? {
         guard let url = try? Self.serverURL(from: connection.serverAddress) else { return nil }
         let token = ConnectionVault.loadDeviceToken(for: connection.serverAddress)
-        if DSHRelayURL.isRelayAddress(connection.serverAddress),
-           let relaySession = RelayConnectionManager.shared.session(for: connection.serverAddress) {
+        if DSHRelayURL.isRelayAddress(connection.serverAddress) {
+            guard let relaySession = RelayConnectionManager.shared.session(for: connection.serverAddress) else {
+                return nil
+            }
             return DSHClient(baseURL: url,
                              deviceToken: token,
                              http: DSHRelayHTTPTransport(session: relaySession),
@@ -418,6 +422,15 @@ final class ConnectionModel {
         get throws {
             guard let client = syncClient else { throw ConnectionError.invalidURL(connection.serverAddress) }
             return client
+        }
+    }
+
+    /// 从电脑端拉取当前已注册的子智能体列表（静默失败，避免旧版插件阻塞主流程）。
+    @MainActor
+    func refreshSubagents() async {
+        guard connection.isConnected, !demo.isDemoMode, let client = syncClient else { return }
+        if let list = try? await client.subagentsList() {
+            registeredSubagents = list
         }
     }
 

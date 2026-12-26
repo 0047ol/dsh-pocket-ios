@@ -144,9 +144,9 @@ test('DAC06: index.js and acp/cli.js wire DSH 0.2.3 auth compatibility and Tails
   assert.equal(/connection\??\.authenticatedUrl\s*\(/.test(indexSrc), false, 'index.js must not call removed connection.authenticatedUrl directly')
   assert.equal(/connection\??\.requestRejection\s*\(/.test(indexSrc), false, 'index.js must not call removed connection.requestRejection directly')
 
-  // All three auth-exchange endpoints (pair / login / refresh) must use resolveAuthenticatedUrl
+  // All auth-exchange paths (pair / login / refresh / relay transparent refresh) must use resolveAuthenticatedUrl
   const authUrlCalls = indexSrc.match(/resolveAuthenticatedUrl\s*\(/g) ?? []
-  assert.equal(authUrlCalls.length, 3, 'pair, login, and refresh must all call resolveAuthenticatedUrl')
+  assert.equal(authUrlCalls.length, 4, 'pair, login, refresh, and relay auth refresh must all call resolveAuthenticatedUrl')
 
   // Protected RPC gate uses checkConnectionAuthRejection with optional connection.authentication scope
   assert.ok(indexSrc.includes('checkConnectionAuthRejection(authConnection, req)'))

@@ -491,6 +491,8 @@ final class HostConnectionStore {
         if DSHRelayURL.isRelayAddress(address) {
             guard let relaySession = RelayConnectionManager.shared.session(for: address) else { return false }
             do {
+                try await relaySession.waitUntilConnected(timeout: .seconds(10))
+                await relaySession.clearAuthCookies()
                 let (_, http) = try await relaySession.sendHTTP(
                     method: "POST",
                     path: "/dsh-pocket-ios/refresh",
@@ -566,8 +568,16 @@ final class HostConnectionStore {
         ]
         guard let body = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
         request.httpBody = body
-        guard let (_, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse,
+        let response: URLResponse?
+        if DSHRelayURL.isRelayAddress(base.absoluteString),
+           let relaySession = RelayConnectionManager.shared.session(for: base.absoluteString) {
+            response = (try? await DSHRelayHTTPTransport(session: relaySession).data(for: request))?.1
+        } else if !DSHRelayURL.isRelayAddress(base.absoluteString) {
+            response = (try? await URLSession.shared.data(for: request))?.1
+        } else {
+            response = nil
+        }
+        guard let http = response as? HTTPURLResponse,
               let name = http.value(forHTTPHeaderField: "x-dsh-machine"),
               !name.isEmpty else { return nil }
         return name

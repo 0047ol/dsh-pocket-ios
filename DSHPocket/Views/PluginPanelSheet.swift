@@ -356,6 +356,10 @@ struct PluginPanelSheet: View {
 
     /// 打开某个插件的手机页面：用**新通道的 token**（插件页面只验格式，能过）。
     private func open(_ plugin: PluginInstalledEntry) {
+        if DSHRelayURL.isRelayAddress(baseURL.absoluteString) {
+            toggleError = L10n.t("当前通过 Pocket 中继连接，原生插件列表与开关可正常使用；打开插件网页视图请切换至局域网或 Tailscale。")
+            return
+        }
         guard let path = plugin.mobilePath, let token = nativeToken else { return }
         guard let url = PluginMobileAPI.pageURL(baseURL: baseURL, path: path, token: token) else {
             toggleError = L10n.t("插件声明的页面地址无效。")
@@ -399,6 +403,10 @@ struct PluginPanelSheet: View {
             }
 
             // 旧通道只有 HTML 列表页，退回原来的 WebView 路径。
+            if DSHRelayURL.isRelayAddress(baseURL.absoluteString) {
+                phase = .failed(L10n.t("当前通过 Pocket 中继连接，原生插件列表与开关可正常使用；打开插件网页视图请切换至局域网或 Tailscale。"))
+                return
+            }
             let result = session.catalog
             guard let first = result.entries.first else {
                 // 有声明但不合格时把原因说出来——否则用户会以为是「没装插件」。
